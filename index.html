@@ -114,6 +114,7 @@
     import * as THREE from "three";
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     import * as LocAR from "locar";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
     const status = document.getElementById("status");
     const startButton = document.getElementById("startButton");
@@ -502,7 +503,17 @@
           },
           deviceOrientationOptions: { enabled: true, enablePermissionDialog: true }
         });
+        // 금속 재질 반사 환경 설정
+const pmremGenerator = new THREE.PMREMGenerator(app.renderer);
+const roomEnvironment = new RoomEnvironment();
 
+const environmentRenderTarget =
+  pmremGenerator.fromScene(roomEnvironment, 0.04);
+
+app.scene.environment = environmentRenderTarget.texture;
+
+roomEnvironment.dispose();
+pmremGenerator.dispose();
         // 조명
         app.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.5));
         const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
