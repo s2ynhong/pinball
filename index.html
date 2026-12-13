@@ -45,6 +45,7 @@
       font-family: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     }
 
+    #arPinchArea { position: fixed; inset: 0; z-index: 1999; touch-action: none; }
     #hud { position: fixed; inset: 0; z-index: 2000; pointer-events: none; }
     .hud-top {
       position: absolute;
@@ -163,6 +164,7 @@
 
 <body>
 
+  <div id="arPinchArea" aria-hidden="true"></div>
   <div id="hud">
     <header class="hud-top">
       <img class="hud-logo" src="./logo.png" width="1863" height="617" alt="COSMIC DISCO PINBALL PARTY" draggable="false">
@@ -192,6 +194,7 @@
         <dt>탐색</dt><dd>지정 장소에 가까워지면 파티 공간이 나타나요.</dd>
         <dt>권한</dt><dd>카메라, 정확한 위치, 동작 및 방향 접근을 허용해주세요.</dd>
         <dt>위치</dt><dd>신호가 불안정하면 하늘이 트인 곳에서 잠시 기다려주세요.</dd>
+        <dt>크기</dt><dd>두 손가락을 벌리거나 오므려 파티 공간을 확대·축소할 수 있어요.</dd>
         <dt>영상</dt><dd>파티에 가까워지면 영상이 자동으로 재생돼요. 하단 버튼으로 소리를 켜고 끌 수 있어요.</dd>
       </dl>
       <button id="reset" class="hud-button" type="button">
@@ -279,6 +282,45 @@
     let gpsError = null;
     let rawGpsWatch = null;
     let hasActivated = false;
+
+    // Pinch scales the entire AR composition, without moving its GPS anchor.
+    const pinchArea = document.getElementById("arPinchArea");
+    const pinchPointers = new Map();
+    let userScale = 1;
+    let pinchStartDistance = 0;
+    let pinchStartScale = 1;
+    function pinchDistance() {
+      const [a, b] = pinchPointers.values();
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    }
+    function resetPinchBaseline() {
+      pinchStartDistance = pinchPointers.size === 2 ? pinchDistance() : 0;
+      pinchStartScale = userScale;
+    }
+    pinchArea.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch") return;
+      pinchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      pinchArea.setPointerCapture(event.pointerId);
+      resetPinchBaseline();
+    });
+    pinchArea.addEventListener("pointermove", (event) => {
+      if (!pinchPointers.has(event.pointerId)) return;
+      pinchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pinchPointers.size !== 2 || pinchStartDistance < 1 || !active.size) return;
+      if (event.cancelable) event.preventDefault();
+      userScale = THREE.MathUtils.clamp(pinchStartScale * pinchDistance() / pinchStartDistance, 0.2, 5);
+      active.forEach((entry) => entry.content.scale.setScalar(userScale));
+    }, { passive: false });
+    function endPinchPointer(event) {
+      if (pinchPointers.delete(event.pointerId)) resetPinchBaseline();
+    }
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => {
+      pinchArea.addEventListener(type, endPinchPointer);
+    });
+    window.addEventListener("blur", () => {
+      pinchPointers.clear();
+      resetPinchBaseline();
+    });
 
     const gltfLoader = new GLTFLoader();
     const textureLoader = new THREE.TextureLoader();
@@ -523,6 +565,7 @@
       const root = new THREE.Group();      
       const content = new THREE.Group();   
       content.position.y = -cfg.eyeHeight;
+      content.scale.setScalar(userScale);
       root.add(content);
 
       const panels = new THREE.Group();   
