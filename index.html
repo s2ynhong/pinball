@@ -194,7 +194,7 @@
         <dt>탐색</dt><dd>지정 장소에 가까워지면 파티 공간이 나타나요.</dd>
         <dt>권한</dt><dd>카메라, 정확한 위치, 동작 및 방향 접근을 허용해주세요.</dd>
         <dt>위치</dt><dd>신호가 불안정하면 하늘이 트인 곳에서 잠시 기다려주세요.</dd>
-        <dt>크기</dt><dd>두 손가락을 벌리거나 오므려 파티 공간을 확대·축소할 수 있어요.</dd>
+        <dt>조작</dt><dd>모델은 한 손가락으로 회전해요. 같은 모델·영상·이미지 위에 두 손가락을 올려 확대·축소하거나 함께 움직여 위치를 옮겨요.</dd>
         <dt>영상</dt><dd>파티에 가까워지면 영상이 자동으로 재생돼요. 하단 버튼으로 소리를 켜고 끌 수 있어요.</dd>
       </dl>
       <button id="reset" class="hud-button" type="button">
@@ -283,43 +283,152 @@
     let rawGpsWatch = null;
     let hasActivated = false;
 
-    // Pinch scales the entire AR composition, without moving its GPS anchor.
+    // Marker-style independent gestures, using a camera-facing plane in GPS space.
     const pinchArea = document.getElementById("arPinchArea");
-    const pinchPointers = new Map();
-    let userScale = 1;
+    const pointers = new Map();
+    const gestureRay = new THREE.Raycaster();
+    const gestureNdc = new THREE.Vector2();
+    const dragPlane = new THREE.Plane();
+    const dragNormal = new THREE.Vector3();
+    const dragOrigin = new THREE.Vector3();
+    const dragPrev = new THREE.Vector3();
+    const dragNext = new THREE.Vector3();
+    let singleTarget = null;
+    let dragTarget = null;
+    let dragHasPrev = false;
     let pinchStartDistance = 0;
     let pinchStartScale = 1;
+
+    function setGestureRay(x, y) {
+      if (!app?.camera || !app?.renderer) return false;
+      const rect = app.renderer.domElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      gestureNdc.set((x - rect.left) / rect.width * 2 - 1,
+        1 - (y - rect.top) / rect.height * 2);
+      app.camera.updateWorldMatrix(true, false);
+      app.camera.projectionMatrixInverse.copy(app.camera.projectionMatrix).invert();
+      gestureRay.setFromCamera(gestureNdc, app.camera);
+      return true;
+    }
+
+    function pickTarget(x, y) {
+      if (!setGestureRay(x, y)) return null;
+      const candidates = [];
+      active.forEach((e) => {
+        e.root.updateWorldMatrix(true, true);
+        if (e.model) candidates.push({ group: e.modelMove, mesh: e.modelMove, rank: 0 });
+        if (e.imagePlane) candidates.push({ group: e.imageMove, mesh: e.imagePlane, rank: 1 });
+        if (e.videoPlane) candidates.push({ group: e.videoMove, mesh: e.videoPlane, rank: 2 });
+      });
+      // Same foreground priority as the marker page.
+      candidates.sort((a, b) => a.rank - b.rank);
+      for (const candidate of candidates) {
+        if (gestureRay.intersectObject(candidate.mesh, true).length) return candidate.group;
+      }
+      return null;
+    }
+
+    function targetAvailable(group) {
+      if (!group) return false;
+      for (const e of active.values()) {
+        if (group === e.modelMove) return Boolean(e.model);
+        if (group === e.imageMove) return Boolean(e.imagePlane);
+        if (group === e.videoMove) return Boolean(e.videoPlane);
+      }
+      return false;
+    }
+
     function pinchDistance() {
-      const [a, b] = pinchPointers.values();
+      const [a, b] = pointers.values();
       return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
     }
-    function resetPinchBaseline() {
-      pinchStartDistance = pinchPointers.size === 2 ? pinchDistance() : 0;
-      pinchStartScale = userScale;
+
+    function midpoint() {
+      const [a, b] = pointers.values();
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     }
+
+    function screenToDragLocal(x, y, out) {
+      if (!dragTarget?.parent || !setGestureRay(x, y)) return false;
+      if (!gestureRay.ray.intersectPlane(dragPlane, out)) return false;
+      dragTarget.parent.worldToLocal(out);
+      return true;
+    }
+
+    function clearGestureTargets() {
+      singleTarget = null;
+      dragTarget = null;
+      dragHasPrev = false;
+      pinchStartDistance = 0;
+    }
+
     pinchArea.addEventListener("pointerdown", (event) => {
-      if (event.pointerType !== "touch") return;
-      pinchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      pinchArea.setPointerCapture(event.pointerId);
-      resetPinchBaseline();
-    });
-    pinchArea.addEventListener("pointermove", (event) => {
-      if (!pinchPointers.has(event.pointerId)) return;
-      pinchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (pinchPointers.size !== 2 || pinchStartDistance < 1 || !active.size) return;
+      if (event.pointerType !== "touch" || !active.size) return;
       if (event.cancelable) event.preventDefault();
-      userScale = THREE.MathUtils.clamp(pinchStartScale * pinchDistance() / pinchStartDistance, 0.2, 5);
-      active.forEach((entry) => entry.content.scale.setScalar(userScale));
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      pinchArea.setPointerCapture(event.pointerId);
+      if (pointers.size === 1) {
+        singleTarget = pickTarget(event.clientX, event.clientY);
+      } else if (pointers.size === 2) {
+        clearGestureTargets();
+        const [a, b] = pointers.values();
+        const first = pickTarget(a.x, a.y);
+        const second = pickTarget(b.x, b.y);
+        if (!first || first !== second) return;
+        dragTarget = first;
+        pinchStartDistance = pinchDistance();
+        pinchStartScale = first.scale.x;
+        // Freeze a camera-facing plane through the touched content's center.
+        const mid = midpoint();
+        app.camera.getWorldDirection(dragNormal);
+        first.getWorldPosition(dragOrigin);
+        if (setGestureRay(mid.x, mid.y)) {
+          const hits = gestureRay.intersectObject(first, true);
+          if (hits.length) dragOrigin.copy(hits[0].point);
+        }
+        dragPlane.setFromNormalAndCoplanarPoint(dragNormal, dragOrigin);
+        dragHasPrev = screenToDragLocal(mid.x, mid.y, dragPrev);
+      } else {
+        clearGestureTargets();
+      }
+    });
+
+    pinchArea.addEventListener("pointermove", (event) => {
+      const old = pointers.get(event.pointerId);
+      if (!old) return;
+      if (event.cancelable) event.preventDefault();
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 1 && targetAvailable(singleTarget) && singleTarget.userData.isModelMove) {
+        singleTarget.rotation.y += (event.clientX - old.x) * 0.01;
+        singleTarget.rotation.x += (event.clientY - old.y) * 0.01;
+      } else if (pointers.size === 2 && targetAvailable(dragTarget)) {
+        if (pinchStartDistance >= 1) {
+          dragTarget.scale.setScalar(THREE.MathUtils.clamp(
+            pinchStartScale * pinchDistance() / pinchStartDistance, 0.1, 10));
+        }
+        const mid = midpoint();
+        if (screenToDragLocal(mid.x, mid.y, dragNext)) {
+          if (dragHasPrev) {
+            dragTarget.position.add(dragNext.clone().sub(dragPrev));
+            dragTarget.userData.manuallyMoved = true;
+          }
+          dragPrev.copy(dragNext);
+          dragHasPrev = true;
+        } else {
+          dragHasPrev = false;
+        }
+      }
     }, { passive: false });
-    function endPinchPointer(event) {
-      if (pinchPointers.delete(event.pointerId)) resetPinchBaseline();
+
+    function endGesturePointer(event) {
+      if (pointers.delete(event.pointerId)) clearGestureTargets();
     }
     ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => {
-      pinchArea.addEventListener(type, endPinchPointer);
+      pinchArea.addEventListener(type, endGesturePointer);
     });
     window.addEventListener("blur", () => {
-      pinchPointers.clear();
-      resetPinchBaseline();
+      pointers.clear();
+      clearGestureTargets();
     });
 
     const gltfLoader = new GLTFLoader();
@@ -494,7 +603,7 @@
         plane.renderOrder = -1;
 
         entry.videoPlane = plane;
-        entry.content.add(plane);
+        entry.videoMove.add(plane);
         layoutPanels(entry);
 
         videoState.texture = texture;
@@ -550,14 +659,14 @@
     function layoutPanels(e) {
       const base = e.o.lift;
       if (e.imagePlane) {
-        e.imagePlane.position.y = base + e.imgH / 2;
+        e.imageLayout.position.y = base + e.imgH / 2;
       }
       if (e.videoPlane) {
         // In this export the clear vertical band is 7.5%-22.5% up from the model floor.
         const bandHeight = e.modelHeight * 0.15;
         const width = Math.min(e.modelWidth * 0.76, bandHeight * e.videoAspect);
         e.videoPlane.scale.setScalar(width);
-        e.videoPlane.position.set(0, base + e.modelHeight * 0.15, cfg.screenDepth);
+        e.videoLayout.position.set(0, base + e.modelHeight * 0.15, cfg.screenDepth);
       }
     }
 
@@ -565,14 +674,25 @@
       const root = new THREE.Group();      
       const content = new THREE.Group();   
       content.position.y = -cfg.eyeHeight;
-      content.scale.setScalar(userScale);
       root.add(content);
 
       const panels = new THREE.Group();   
       content.add(panels);
 
+      const modelMove = new THREE.Group();
+      modelMove.userData.isModelMove = true;
+      modelMove.position.y = o.lift;
+      const imageMove = new THREE.Group();
+      const videoMove = new THREE.Group();
+      const imageLayout = new THREE.Group();
+      const videoLayout = new THREE.Group();
+      content.add(imageLayout, videoLayout);
+      imageLayout.add(imageMove);
+      videoLayout.add(videoMove);
+      content.add(modelMove);
+
       const entry = {
-        o, root, content, panels,
+        o, root, content, panels, modelMove, imageMove, videoMove, imageLayout, videoLayout,
         imagePlane: null, imgH: 0,
         videoPlane: null, videoAspect: 1,
         modelHeight: o.modelSize, modelWidth: o.modelSize * 0.46, modelDepth: o.modelSize * 0.75,
@@ -610,9 +730,8 @@
           const fit = new THREE.Group();
           const scale = o.modelSize / maxDimension;
           fit.scale.setScalar(scale);
-          fit.position.y = o.lift;
           fit.add(model);
-          content.add(fit);
+          modelMove.add(fit);
 
           entry.modelHeight = size.y * scale;
           entry.modelWidth = size.x * scale;
@@ -645,7 +764,7 @@
 
           entry.imagePlane = plane;
           entry.imgH = h;
-          panels.add(plane);
+          imageMove.add(plane);
           layoutPanels(entry);
         },
         undefined,
@@ -797,9 +916,13 @@
               const yaw = Math.atan2(camWorld.x - objWorld.x, camWorld.z - objWorld.z);
               const projectedWidth = Math.abs(Math.cos(yaw)) * e.modelWidth +
                 Math.abs(Math.sin(yaw)) * e.modelDepth;
-              e.panels.rotation.y = yaw;
-              e.imagePlane.position.x = projectedWidth / 2 + cfg.panelGap + cfg.imageWidth / 2;
-              e.panels.updateMatrixWorld(true);
+              const side = projectedWidth / 2 + cfg.panelGap + cfg.imageWidth / 2;
+              if (!e.imageMove.userData.manuallyMoved && dragTarget !== e.imageMove) {
+                e.imageLayout.position.x = Math.cos(yaw) * side;
+                e.imageLayout.position.z = -Math.sin(yaw) * side;
+              }
+              e.imagePlane.rotation.y = yaw;
+              e.imagePlane.updateWorldMatrix(true, false);
             }
             if (e.videoPlane) {
               e.videoPlane.getWorldPosition(screenWorld);
