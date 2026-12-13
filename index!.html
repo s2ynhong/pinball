@@ -130,6 +130,7 @@
     import * as THREE from "three";
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     import { MindARThree } from "mindar-image-three";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
     const status = document.getElementById("status");
     const startButton = document.getElementById("startButton");
@@ -145,6 +146,16 @@
     });
 
     const { renderer, scene, camera } = mindarThree;
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+const roomEnvironment = new RoomEnvironment(renderer);
+
+const environmentRenderTarget =
+  pmremGenerator.fromScene(roomEnvironment, 0.04);
+
+scene.environment = environmentRenderTarget.texture;
+
+roomEnvironment.dispose();
+pmremGenerator.dispose();
     const anchor = mindarThree.addAnchor(0);
 
     // 위치 이동용 그룹(대상별로 분리)
