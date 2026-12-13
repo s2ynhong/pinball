@@ -965,6 +965,7 @@
         const orientationGroup = new THREE.Group();
 
         orientationGroup.rotation.x = Math.PI / 2;
+        orientationGroup.rotateY(-Math.PI / 2);
         orientationGroup.position.z = MODEL_HEIGHT_OFFSET;
 
         orientationGroup.add(modelRoot);
