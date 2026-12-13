@@ -2,8 +2,11 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Image AR</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101222">
+  <title>COSMIC DISCO PINBALL PARTY</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;display=swap">
 
   <script type="importmap">
   {
@@ -14,38 +17,84 @@
     }
   }
   </script>
-/*- CSS -*/
   <style>
-    * {
-      box-sizing: border-box;
+    :root {
+      color-scheme: dark;
+      --silver: #c9cfdb;
+      --navy: #101222;
+      --ice: #82e9f4;
+      --white: #f5f7ff;
+      --scrim: rgba(16, 18, 34, .83);
+      --chrome: linear-gradient(180deg, #f5f7ff 0%, #e1e6ee 28%, #adb7c9 49%, #c9cfdb 54%, #f0f3f9 81%, #afb8c9 100%);
+      --top: calc(env(safe-area-inset-top, 0px) + 10px);
+      --left: max(12px, env(safe-area-inset-left, 0px));
+      --right: max(12px, env(safe-area-inset-right, 0px));
+      --bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+      --control-size: 46px;
+      --poster-ratio: 1749 / 2481;
     }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     body {
       margin: 0;
-      background: #000;
+      background: var(--navy);
+      color: var(--white);
       overflow: hidden;
-      font-family: sans-serif;
+      overscroll-behavior: none;
+      font-family: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
     }
 
     #container {
-      width: 100vw;
+      width: 100%;
+      height: 100vh;
       height: 100dvh;
       position: relative;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .hud-top {
+      position: absolute;
+      inset: var(--top) var(--right) auto var(--left);
+      min-height: 44px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(44px, 1fr);
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-logo {
+      display: block;
+      width: 142px;
+      max-width: 100%;
+      height: auto;
+      user-select: none;
     }
 
     #status {
-      position: fixed;
-      top: 15px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 10;
-      padding: 10px 16px;
-      color: white;
-      background: #222c;
-      border-radius: 20px;
+      margin: 0;
+      max-width: 188px;
+      padding: 7px 10px;
+      background: var(--scrim);
+      border-radius: 18px;
       font-size: 13px;
-      white-space: nowrap;
-      pointer-events: none;
+      font-weight: 600;
+      line-height: 1.25;
+      text-align: center;
+      word-break: keep-all;
+    }
+
+    #hud[data-camera="active"][data-tracking="locked"] #status {
+      color: var(--ice);
     }
 
     #touchArea {
@@ -53,60 +102,175 @@
       inset: 0;
       z-index: 5;
       touch-action: none;
-      background: transparent;
     }
 
-    #startButton {
-      display: none;
-      position: fixed;
+    .hud-button {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      flex: none;
+      gap: 8px;
+      min-width: 44px;
+      height: var(--control-size);
+      padding: 0 14px;
+      border: none;
+      border-radius: 999px;
+      background: var(--scrim);
+      color: var(--white);
+      font: 700 14px/1 Pretendard, sans-serif;
+      pointer-events: auto;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+
+    .hud-button:focus-visible {
+      outline: 2px solid var(--ice);
+      outline-offset: 3px;
+    }
+
+    .hud-button:active { opacity: .82; }
+
+    .hud-button svg {
+      width: 19px;
+      height: 19px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .chrome-button {
+      background: var(--chrome);
+      color: var(--navy);
+      box-shadow: inset 0 1px 0 #fff, 0 2px 6px #10122257;
+    }
+
+    #helpButton {
+      justify-self: end;
+      padding: 0;
+      width: 44px;
+      height: 44px;
+      background: radial-gradient(circle, var(--scrim) 57%, transparent 59%);
+    }
+
+    #helpButton[aria-expanded="true"] { color: var(--ice); }
+
+    #helpPanel {
+      position: absolute;
+      top: calc(var(--top) + 52px);
+      right: var(--right);
+      width: 280px;
+      max-width: calc(100% - var(--left) - var(--right));
+      max-height: calc(100% - var(--top) - var(--bottom) - 114px);
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding: 15px 17px;
+      border-radius: 8px;
+      background: rgba(16, 18, 34, .94);
+      pointer-events: auto;
+      touch-action: pan-y;
+    }
+
+    #helpPanel h2 { margin: 0 0 10px; font-size: 14px; }
+    #helpPanel dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 9px 12px; font-size: 13px; line-height: 1.4; }
+    #helpPanel dt { color: var(--silver); font-weight: 700; }
+    #helpPanel dd { margin: 0; word-break: keep-all; }
+
+    #startButton, #scanGuide {
+      position: absolute;
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      z-index: 20;
-      padding: 16px 26px;
-      border: 0;
-      border-radius: 12px;
-      background: white;
-      font-size: 17px;
+    }
+
+    #scanGuide {
+      color: var(--silver);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 220ms ease, visibility 0s linear 220ms;
+    }
+
+    #hud[data-camera="active"][data-tracking="searching"] #scanGuide {
+      opacity: 1;
+      visibility: visible;
+      transition-delay: 0s;
+    }
+
+    #hud[data-camera="active"][data-tracking="locked"] #scanGuide {
+      transition: opacity 360ms ease-out, visibility 0s linear 360ms;
+    }
+
+    .scan-frame {
+      position: relative;
+      width: min(61vw, 310px, 37vh);
+      width: min(61vw, 310px, 37dvh);
+      aspect-ratio: var(--poster-ratio);
+      filter: drop-shadow(0 1px 2px #101222a6);
+      transition: transform 360ms ease-out, color 120ms ease-out;
+    }
+
+    #hud[data-tracking="locked"] .scan-frame {
+      transform: scale(1.045);
+      color: var(--ice);
+    }
+
+    .scan-frame i {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      background: linear-gradient(145deg, var(--white), currentColor 54%, #a0aabd);
+      clip-path: polygon(10px 0, 100% 0, 100% 2px, 11px 2px, 2px 11px, 2px 100%, 0 100%, 0 10px);
+    }
+
+    .scan-frame i:nth-child(1) { top: 0; left: 0; }
+    .scan-frame i:nth-child(2) { top: 0; right: 0; transform: rotate(90deg); }
+    .scan-frame i:nth-child(3) { bottom: 0; right: 0; transform: rotate(180deg); }
+    .scan-frame i:nth-child(4) { bottom: 0; left: 0; transform: rotate(270deg); }
+
+    .scan-caption {
+      position: absolute;
+      top: calc(100% + 16px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      margin: 0;
+      padding: 7px 11px;
+      border-radius: 16px;
+      background: var(--scrim);
+      color: var(--white);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.3;
     }
 
     #soundButton {
-      display: none;
-      position: fixed;
-      top: 60px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 16;
-      padding: 10px 18px;
-      border: 0;
-      border-radius: 20px;
-      background: white;
-      color: #222;
-      font-size: 14px;
-      font-weight: bold;
-      touch-action: manipulation;
+      width: 140px;
+      font: 700 13px/1 "Space Grotesk", Pretendard, sans-serif;
     }
 
     #controls {
-      position: fixed;
-      bottom: 25px;
-      left: 0;
-      right: 0;
-      z-index: 15;
+      position: absolute;
+      bottom: var(--bottom);
+      left: var(--left);
+      right: var(--right);
       display: flex;
+      align-items: center;
       justify-content: center;
-      gap: 12px;
+      gap: 10px;
     }
 
-    #controls button {
-      padding: 10px 16px;
-      border: 0;
-      border-radius: 20px;
-      background: #000;
-      color: white;
-      font-size: 13px;
-      white-space: nowrap;
-      touch-action: manipulation;
+    #reset { width: var(--control-size); padding: 0; }
+
+    @media (max-width: 359px) {
+      .hud-logo { width: 110px; }
+      #status { max-width: 138px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #scanGuide, #hud[data-camera][data-tracking] #scanGuide, .scan-frame { transition: none; }
+      #hud[data-tracking="locked"] .scan-frame { transform: none; }
     }
   </style>
 </head>
@@ -116,13 +280,51 @@
   <div id="container"></div>
   <div id="touchArea"></div>
 
-  <div id="status">AR 준비 중...</div>
+  <div id="hud" data-camera="starting" data-tracking="searching">
+    <header class="hud-top">
+      <img class="hud-logo" src="./logo.png" width="1863" height="617" alt="COSMIC DISCO PINBALL PARTY" draggable="false">
+      <p id="status" role="status">AR 준비 중</p>
+      <button id="helpButton" class="hud-button" type="button" aria-label="도움말" aria-expanded="false" aria-controls="helpPanel" title="도움말">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01"/></svg>
+      </button>
+    </header>
 
-  <button id="startButton">카메라 시작</button>
-  <button id="soundButton">소리 켜기</button>
+    <div id="scanGuide" aria-hidden="true">
+      <div class="scan-frame"><i></i><i></i><i></i><i></i></div>
+      <p class="scan-caption">포스터를 비춰주세요</p>
+    </div>
 
-  <div id="controls">
-    <button id="reset">초기화</button>
+    <button id="startButton" class="hud-button chrome-button" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      카메라 시작
+    </button>
+
+    <div id="controls" aria-label="AR 조작" role="group" hidden>
+      <button id="soundButton" class="hud-button chrome-button" type="button" aria-pressed="false" title="사운드 켜기 / 끄기" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M11 5 6 9H3v6h3l5 4z"/>
+          <path id="soundWaves" d="M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" hidden/>
+          <path id="soundMute" d="m16 9 5 6m0-6-5 6"/>
+        </svg>
+        <span id="soundLabel" lang="en">SOUND OFF</span>
+      </button>
+      <button id="reset" class="hud-button" type="button" aria-label="초기화" title="위치·회전·크기 초기화" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 9 9 9 9 0 0 1-6.7-3M3 12V6m0 6h6"/></svg>
+      </button>
+    </div>
+
+    <section id="helpPanel" aria-labelledby="helpTitle" hidden>
+      <h2 id="helpTitle">조작 안내</h2>
+      <dl>
+        <dt>인식</dt><dd>포스터 전체를 모서리 가이드 안에 비춰주세요.</dd>
+        <dt>회전</dt><dd>모델 위를 한 손가락으로 드래그하세요.</dd>
+        <dt>확대·축소</dt><dd>같은 콘텐츠 위에서 두 손가락을 벌리거나 오므리세요.</dd>
+        <dt>이동</dt><dd>두 손가락을 같은 콘텐츠에 댄 채 함께 움직이세요.</dd>
+        <dt>영상</dt><dd>영상을 탭해 재생·정지하고, 재생바를 드래그해 탐색하세요.</dd>
+        <dt>사운드</dt><dd>하단 사운드 버튼으로 켜고 끄세요.</dd>
+        <dt>초기화</dt><dd>회전 화살표로 처음 위치·회전·크기를 복원하세요.</dd>
+      </dl>
+    </section>
   </div>
 
   <script type="module">
@@ -133,29 +335,57 @@
     import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
     const status = document.getElementById("status");
+    const hud = document.getElementById("hud");
     const startButton = document.getElementById("startButton");
     const soundButton = document.getElementById("soundButton");
+    const soundLabel = document.getElementById("soundLabel");
+    const soundWaves = document.getElementById("soundWaves");
+    const soundMute = document.getElementById("soundMute");
+    const controls = document.getElementById("controls");
+    const resetButton = document.getElementById("reset");
+    const helpButton = document.getElementById("helpButton");
+    const helpPanel = document.getElementById("helpPanel");
     const touchArea = document.getElementById("touchArea");
 
+    function setHelpOpen(open) {
+      helpPanel.hidden = !open;
+      helpButton.setAttribute("aria-expanded", String(open));
+    }
+
+    helpButton.addEventListener("click", () => setHelpOpen(helpPanel.hidden));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !helpPanel.hidden) {
+        setHelpOpen(false);
+        helpButton.focus();
+      }
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!helpPanel.hidden && !helpPanel.contains(event.target) && !helpButton.contains(event.target)) {
+        setHelpOpen(false);
+      }
+    });
 
     // AR 초기 설정
     const mindarThree = new MindARThree({
       container: document.querySelector("#container"),
       imageTargetSrc: "./targets.mind",
-      maxTrack: 1
+      maxTrack: 1,
+      uiLoading: "no",
+      uiScanning: "no",
+      uiError: "no"
     });
 
     const { renderer, scene, camera } = mindarThree;
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-const roomEnvironment = new RoomEnvironment(renderer);
+    const roomEnvironment = new RoomEnvironment(renderer);
 
-const environmentRenderTarget =
-  pmremGenerator.fromScene(roomEnvironment, 0.04);
+    const environmentRenderTarget =
+      pmremGenerator.fromScene(roomEnvironment, 0.04);
 
-scene.environment = environmentRenderTarget.texture;
+    scene.environment = environmentRenderTarget.texture;
 
-roomEnvironment.dispose();
-pmremGenerator.dispose();
+    roomEnvironment.dispose();
+    pmremGenerator.dispose();
     const anchor = mindarThree.addAnchor(0);
 
     // 위치 이동용 그룹(대상별로 분리)
@@ -184,8 +414,12 @@ pmremGenerator.dispose();
     scene.add(directionalLight);
 
     // 콘텐츠 설정
-    const TARGET_MODEL_SIZE = 1.00;
+    const TARGET_MODEL_SIZE = 1.30;
     const MODEL_HEIGHT_OFFSET = 0.03;
+    const VIDEO_HOME_SCALE = 1.08;
+    const VIDEO_DEPTH = -0.12;
+    backgroundMoveGroup.position.z = VIDEO_DEPTH;
+    backgroundMoveGroup.scale.setScalar(VIDEO_HOME_SCALE);
     // 콘텐츠 urls
     const VIDEO_FILE = "./background.mp4";
     const IMAGE_FILE = "./background.jpg";
@@ -201,6 +435,7 @@ pmremGenerator.dispose();
     const VIDEO_BAR_OFFSET = 0.05;       // 영상과 바 중심까지 거리
 
     let modelRoot = null;
+    let modelFailed = false;
     let initialFitScale = 1;
     let animationMixer = null;
     const animationClock = new THREE.Clock();
@@ -209,7 +444,6 @@ pmremGenerator.dispose();
     let videoReady = false;
     let videoFailed = false;
     let videoLoadTimer = null;
-    let soundEnabled = false;
 
     let backgroundMesh = null;
     let backgroundTexture = null;
@@ -222,6 +456,7 @@ pmremGenerator.dispose();
     // 영상 재생바
     let videoBar = null;
     let targetVisible = false;
+    let searchGuideTimer;
     let started = false;
     let starting = false;
 
@@ -230,15 +465,23 @@ pmremGenerator.dispose();
 
     // 상태 표시
     function updateStatus() {
+      if (!started) return;
+      const message = hud.dataset.tracking === "searching" ? "마커 탐색 중"
+        : modelFailed ? "모델을 불러올 수 없어요"
+        : modelRoot ? "파티 활성화" : "모델 불러오는 중";
+      if (status.textContent !== message) status.textContent = message;
+    }
 
-      if (!started) {
-        status.textContent = "카메라 대기 중";
-      } else if (targetVisible) {
-        status.textContent = "마커 인식 완료";
-      } else {
-        status.textContent = "마커를 카메라에 비춰주세요";
-      }
+    function updateControls() {
+      const active = started && targetVisible;
+      soundButton.hidden = !(active && videoReady && !videoFailed);
+      resetButton.hidden = !(active && (modelRoot || backgroundMesh || imageMesh));
+      controls.hidden = soundButton.hidden && resetButton.hidden;
+    }
 
+    function setModelFailed() {
+      modelFailed = true;
+      updateStatus();
     }
 
 
@@ -294,7 +537,9 @@ pmremGenerator.dispose();
 
       const material = new THREE.MeshBasicMaterial({
         map: texture,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        depthTest: true,
+        depthWrite: false
       });
 
       const plane = new THREE.Mesh(
@@ -303,7 +548,8 @@ pmremGenerator.dispose();
       );
 
       plane.position.set(0, 0, 0);
-      plane.renderOrder = 0;
+      // Keep the stage behind the model even if a gesture rotates it through the screen.
+      plane.renderOrder = -1;
 
       backgroundMoveGroup.add(plane);
 
@@ -424,7 +670,7 @@ pmremGenerator.dispose();
       if (backgroundMesh && imageMesh) {
 
         const videoHalfHeight =
-          backgroundMesh.geometry.parameters.height / 2;
+          backgroundMesh.geometry.parameters.height * VIDEO_HOME_SCALE / 2;
 
         const imageHalfHeight =
           imageMesh.geometry.parameters.height / 2;
@@ -478,6 +724,7 @@ pmremGenerator.dispose();
       imageTexture = texture;
 
       updateImageHome();
+      updateControls();
 
     }
 
@@ -535,12 +782,11 @@ pmremGenerator.dispose();
         video.pause();
       }
 
-      soundButton.style.display = "none";
-
       clearBackground();
 
       // 이미지는 처음부터 항상 표시 중이므로, 영상이 사라진 뒤 이미지 위치만 다시 계산
       updateImageHome();
+      updateControls();
 
     }
 
@@ -559,20 +805,9 @@ pmremGenerator.dispose();
 
       video.play().catch((error) => {
 
-        console.log("영상 재생 오류:", error);
-
-        // 브라우저의 사용자 조작 요구
-        if (error.name === "NotAllowedError") {
-
-          soundButton.textContent = "영상 재생 · 소리 켜기";
-          soundButton.style.display = "block";
-
-        } else {
-
-          // 코덱 또는 재생 오류
-          switchToImage();
-
-        }
+        // Losing the marker can interrupt a pending play() without breaking the video.
+        if (error.name === "AbortError" || error.name === "NotAllowedError") return;
+        switchToImage();
 
       });
 
@@ -630,14 +865,8 @@ pmremGenerator.dispose();
           video.videoHeight
         );
 
-        if (targetVisible) {
-
-          soundButton.style.display = "block";
-          updateSoundButton();
-
-          playBackgroundVideo();
-
-        }
+        updateControls();
+        if (targetVisible) playBackgroundVideo();
 
       });
 
@@ -667,41 +896,19 @@ pmremGenerator.dispose();
 
     // 소리 켜기 / 끄기
     function updateSoundButton() {
-
-      soundButton.textContent = soundEnabled
-        ? "소리 끄기"
-        : "소리 켜기";
-
+      const soundEnabled = !video.muted;
+      soundLabel.textContent = soundEnabled ? "SOUND ON" : "SOUND OFF";
+      soundButton.setAttribute("aria-pressed", String(soundEnabled));
+      soundWaves.toggleAttribute("hidden", !soundEnabled);
+      soundMute.toggleAttribute("hidden", soundEnabled);
     }
 
-    soundButton.addEventListener("click", async () => {
-
-      if (!video || !videoReady || videoFailed) return;
-
-      soundEnabled = !soundEnabled;
-
-      video.muted = !soundEnabled;
-
+    video.addEventListener("volumechange", updateSoundButton);
+    soundButton.addEventListener("click", () => {
+      if (!targetVisible || !videoReady || videoFailed) return;
+      video.muted = !video.muted;
       updateSoundButton();
-
-      if (targetVisible) {
-
-        try {
-
-          await video.play();
-
-        } catch (error) {
-
-          console.log("영상 재생 오류:", error);
-
-          if (error.name !== "NotAllowedError") {
-            switchToImage();
-          }
-
-        }
-
-      }
-
+      playBackgroundVideo();
     });
 
 
@@ -714,12 +921,12 @@ pmremGenerator.dispose();
 
         const model = gltf.scene;
         if (gltf.animations.length > 0) {
-  animationMixer = new THREE.AnimationMixer(model);
+          animationMixer = new THREE.AnimationMixer(model);
 
-  gltf.animations.forEach((clip) => {
-    animationMixer.clipAction(clip).play();
-  });
-}
+          gltf.animations.forEach((clip) => {
+            animationMixer.clipAction(clip).play();
+          });
+        }
         const box = new THREE.Box3().setFromObject(model);
 
         const size = new THREE.Vector3();
@@ -735,7 +942,7 @@ pmremGenerator.dispose();
         );
 
         if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
-          console.log("모델 크기 계산 오류");
+          setModelFailed();
           return;
         }
 
@@ -763,14 +970,14 @@ pmremGenerator.dispose();
         orientationGroup.add(modelRoot);
 
         modelMoveGroup.add(orientationGroup);
+        updateStatus();
+        updateControls();
 
       },
 
       undefined,
 
-      (error) => {
-        console.log("GLB 없음 또는 로딩 실패");
-      }
+      setModelFailed
 
     );
 
@@ -780,16 +987,10 @@ pmremGenerator.dispose();
 
       targetVisible = true;
 
-      if (video && videoReady && !videoFailed) {
-
-        soundButton.style.display = "block";
-
-        updateSoundButton();
-
-        playBackgroundVideo();
-
-      }
-
+      clearTimeout(searchGuideTimer);
+      hud.dataset.tracking = "locked";
+      playBackgroundVideo();
+      updateControls();
       updateStatus();
 
     };
@@ -802,9 +1003,17 @@ pmremGenerator.dispose();
         video.pause();
       }
 
-      soundButton.style.display = "none";
+      activePointers.clear();
+      tapCandidate = false;
+      dragTargetGroup = null;
+      dragHasPrev = false;
+      updateControls();
 
-      updateStatus();
+      // Debounce only the HUD; MindAR visibility and video pause remain immediate.
+      searchGuideTimer = setTimeout(() => {
+        hud.dataset.tracking = "searching";
+        updateStatus();
+      }, 240);
 
     };
 
@@ -814,10 +1023,15 @@ pmremGenerator.dispose();
 
       if (started || starting) return;
 
-      starting = true;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        status.textContent = window.isSecureContext ? "카메라를 사용할 수 없어요" : "보안 주소에서 카메라를 열어주세요";
+        return;
+      }
 
-      status.textContent = "카메라 권한 확인 중...";
-      startButton.style.display = "none";
+      starting = true;
+      hud.dataset.camera = "starting";
+      status.textContent = "카메라 권한 확인 중";
+      startButton.hidden = true;
 
       try {
 
@@ -825,47 +1039,54 @@ pmremGenerator.dispose();
 
         started = true;
         starting = false;
+        hud.dataset.camera = "active";
 
         renderer.setAnimationLoop(() => {
-  const delta = animationClock.getDelta();
+          const delta = animationClock.getDelta();
 
-  if (animationMixer) {
-    animationMixer.update(delta);
-  }
+          if (animationMixer) {
+            animationMixer.update(delta);
+          }
 
-  updateVideoBar();
-  renderer.render(scene, camera);
-});
+          updateVideoBar();
+          renderer.render(scene, camera);
+        });
 
         updateStatus();
+        updateControls();
 
       } catch (error) {
 
-        console.error("AR 시작 오류:", error);
-
+        mindarThree.video?.srcObject?.getTracks().forEach((track) => track.stop());
+        mindarThree.video?.remove();
+        mindarThree.video = null;
         starting = false;
+        hud.dataset.camera = "retry";
 
-        status.textContent = "카메라를 시작할 수 없습니다";
-        startButton.style.display = "block";
+        status.textContent = error ? "카메라를 시작할 수 없어요" : "카메라 접근을 확인해주세요";
+        startButton.hidden = false;
+
+        const permission = await navigator.permissions?.query({ name: "camera" }).catch(() => null);
+        if (permission?.state === "denied" && hud.dataset.camera === "retry") {
+          status.textContent = "설정에서 카메라를 허용해주세요";
+        }
 
       }
 
     }
 
-    startAR();
-
     startButton.addEventListener("click", startAR);
 
 
     // 초기화
-    document.getElementById("reset").addEventListener("click", () => {
+    resetButton.addEventListener("click", () => {
 
       // 이동한 위치 초기화 (모델/배경 모두, 모델이 없어도 배경 위치는 초기화)
       modelMoveGroup.position.set(0, 0, 0);
-      backgroundMoveGroup.position.set(0, 0, 0);
+      backgroundMoveGroup.position.set(0, 0, VIDEO_DEPTH);
 
       // 영상 크기도 초기화
-      backgroundMoveGroup.scale.set(1, 1, 1);
+      backgroundMoveGroup.scale.setScalar(VIDEO_HOME_SCALE);
 
       // 이미지 위치(영상 아래쪽 기본 위치) 및 크기 초기화
       imageMoveGroup.position.copy(imageHome);
@@ -916,6 +1137,7 @@ pmremGenerator.dispose();
 
       if (
         !video ||
+        !videoBar ||
         !videoReady ||
         videoFailed ||
         !Number.isFinite(video.duration) ||
@@ -924,7 +1146,9 @@ pmremGenerator.dispose();
         return;
       }
 
-      if (!screenToAnchorLocal(clientX, clientY, barSeekLocal)) return;
+      const barDepth = backgroundMoveGroup.position.z +
+        (videoBar.group.position.z + videoBar.hit.position.z) * backgroundMoveGroup.scale.z;
+      if (!screenToAnchorLocal(clientX, clientY, barSeekLocal, barDepth)) return;
 
       const scaleX = backgroundMoveGroup.scale.x;
 
@@ -1021,7 +1245,7 @@ pmremGenerator.dispose();
 
     }
 
-    function screenToAnchorLocal(clientX, clientY, out) {
+    function screenToAnchorLocal(clientX, clientY, out, depth = 0) {
 
       if (!setRayFromScreen(clientX, clientY)) return false;
 
@@ -1029,7 +1253,7 @@ pmremGenerator.dispose();
         .set(0, 0, 1)
         .transformDirection(anchor.group.matrixWorld);
 
-      dragPlanePoint.setFromMatrixPosition(anchor.group.matrixWorld);
+      anchor.group.localToWorld(dragPlanePoint.set(0, 0, depth));
 
       dragPlane.setFromNormalAndCoplanarPoint(
         dragPlaneNormal,
@@ -1185,17 +1409,6 @@ pmremGenerator.dispose();
           pinchStartScale = backgroundMoveGroup.scale.x;
         } else {
           pinchStartScale = 1;
-        }
-
-        // 어떤 대상이 선택됐는지 상단 상태 문구로 표시
-        if (dragTargetGroup === modelMoveGroup) {
-          status.textContent = "이동 중: 오브젝트";
-        } else if (dragTargetGroup === imageMoveGroup) {
-          status.textContent = "이동 중: 이미지";
-        } else if (dragTargetGroup === backgroundMoveGroup) {
-          status.textContent = "이동 중: 영상";
-        } else {
-          status.textContent = "이동 대상 없음";
         }
 
         dragHasPrev = (mid && dragTargetGroup)
@@ -1382,9 +1595,6 @@ pmremGenerator.dispose();
       dragHasPrev = false;
       dragTargetGroup = null;
 
-      // 손가락을 떼면 상단 상태 문구 원복
-      updateStatus();
-
       if (activePointers.size === 1) {
 
         const remaining = Array.from(activePointers.values())[0];
@@ -1403,6 +1613,8 @@ pmremGenerator.dispose();
     touchArea.addEventListener("pointerup", stopPointer);
     touchArea.addEventListener("pointercancel", stopPointer);
     touchArea.addEventListener("lostpointercapture", stopPointer);
+
+    startAR();
 
   </script>
 
